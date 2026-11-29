@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台語防衛戰：支語大作戰</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            paper: '#FAF8F5',
+            card: '#FFFFFF',
+            ink: '#1E242B',
+            muted: '#64748B',
+            accent: '#D9534F',     // 朱紅（紅筆/台灣文化點綴）
+            teal: '#2A7B76',       // 台灣青瓷綠（通過/正確）
+            amber: '#D97706',      // 暖琥珀（連擊/警告）
+            line: '#E6E2DA',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #FAF8F5;
+      color: #1E242B;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 細膩紙張質感背景 */
+    .bg-paper-texture {
+      background-color: #FAF8F5;
+      background-image: radial-gradient(#E5E0D8 0.75px, transparent 0.75px);
+      background-size: 20px 20px;
+    }
+
+    /* 紅筆圈選特效 (第三關) */
+    .word-token {
+      display: inline-block;
+      position: relative;
+      padding: 2px 4px;
+      margin: 2px 1px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .word-token:hover {
+      background-color: rgba(217, 83, 79, 0.08);
+    }
+    .word-token.circled {
+      color: #B91C1C;
+      font-weight: 700;
+    }
+    .word-token.circled::after {
+      content: '';
+      position: absolute;
+      inset: -3px -5px;
+      border: 2.5px solid #DC2626;
+      border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%;
+      pointer-events: none;
+      transform: rotate(-2deg);
+      animation: drawCircle 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 批改結果狀態標示 */
+    .word-token.result-correct {
+      background-color: rgba(42, 123, 118, 0.12);
+      color: #1E5F5B;
+      font-weight: 700;
+    }
+    .word-token.result-correct::after {
+      content: '';
+      position: absolute;
+      inset: -3px -5px;
+      border: 2.5px solid #2A7B76;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .word-token.result-missed {
+      background-color: rgba(217, 119, 6, 0.15);
+      color: #B45309;
+      font-weight: 700;
+    }
+    .word-token.result-missed::after {
+      content: '';
+      position: absolute;
+      inset: -3px -5px;
+      border: 2.5px dashed #D97706;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .word-token.result-wrong {
+      background-color: rgba(220, 38, 38, 0.12);
+      text-decoration: line-through;
+      color: #991B1B;
+    }
+
+    @keyframes drawCircle {
+      0% { transform: scale(0.7) rotate(-8deg); opacity: 0; }
+      100% { transform: scale(1) rotate(-2deg); opacity: 1; }
+    }
+
+    /* 稿紙格線樣式 (第三關考卷感) */
+    .exam-paper {
+      background: #FFFDF9;
+      border: 1px solid #E2DDD5;
+      box-shadow: 0 4px 20px rgba(30, 36, 43, 0.04);
+      position: relative;
+    }
+    .exam-paper::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 24px; bottom: 0;
+      width: 1px;
+      background: rgba(217, 83, 79, 0.2);
+    }
+
+    /* 淡入動畫 */
+    .fade-in {
+      animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 彈跳連擊標籤 */
+    @keyframes popScale {
+      0% { transform: scale(0.8); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .combo-pop {
+      animation: popScale 0.25s ease-out;
+    }
+
+    /* 3D Canvas 容器 */
+    #three-container canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+      border-radius: 1rem;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #FAF8F5;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D6D1C7;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-paper-texture min-h-screen flex flex-col justify-between selection:bg-accent/20 selection:text-accent">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-paper/90 backdrop-blur-md border-b border-line">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="app.goHome()">
+        <div class="w-9 h-9 rounded-xl bg-ink text-white flex items-center justify-center font-black text-lg shadow-sm">
+          台
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg tracking-tight text-ink leading-none">台語防衛戰</h1>
+          <p class="text-[11px] text-muted mt-0.5 tracking-wider">台灣語言文化觀察專題</p>
+        </div>
+      </div>
+
+      <!-- 使用者資訊與排行榜按鈕 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button onclick="app.openLeaderboardModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-line hover:border-ink/30 text-xs sm:text-sm font-medium text-ink transition shadow-2xs">
+          <i data-lucide="trophy" class="w-4 h-4 text-amber"></i>
+          <span>排行榜</span>
+        </button>
+
+        <div id="user-badge" class="hidden items-center gap-2 pl-2 pr-3 py-1 rounded-xl bg-white border border-line text-xs sm:text-sm">
+          <div id="user-avatar" class="w-6 h-6 rounded-full bg-teal/15 text-teal font-bold flex items-center justify-center text-xs">
+            玩
+          </div>
+          <span id="user-display-name" class="font-medium max-w-[80px] sm:max-w-[120px] truncate">玩家</span>
+          <span class="text-line">|</span>
+          <span id="user-total-score" class="font-bold text-teal">0 分</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- 畫面 1：登入與歡迎頁 -->
+    <section id="view-login" class="max-w-md mx-auto mt-4 sm:mt-10 fade-in">
+      <div class="bg-white rounded-3xl border border-line p-6 sm:p-8 shadow-sm">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/10 text-accent text-xs font-semibold mb-4">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>高中專題互動測驗系統</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-snug">
+          守護日常的台灣味：<br/>語言習慣大挑戰
+        </h2>
+        <p class="text-sm text-muted mt-3 leading-relaxed">
+          隨著社群媒體與短影音普及，許多中國大陸用語悄悄融入台灣日常。透過三大主題關卡，測測你對台灣在地詞彙的敏銳度！
+        </p>
+
+        <div class="mt-6 pt-6 border-t border-line space-y-4">
+          <div>
+            <label for="nickname-input" class="block text-xs font-bold text-ink mb-1.5">
+              設定作答者顯示名稱（將公開於排行榜）
+            </label>
+            <input
+              type="text"
+              id="nickname-input"
+              maxlength="16"
+              placeholder="請輸入你的暱稱（例如：淡水阿給王）"
+              class="w-full px-4 py-3 rounded-xl bg-paper border border-line focus:border-ink focus:bg-white focus:outline-none text-sm transition"
+            />
+          </div>
+
+          <button
+            id="btn-google-login"
+            onclick="app.handleGoogleLogin()"
+            class="w-full py-3.5 px-4 rounded-xl bg-ink hover:bg-ink/90 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition shadow-sm cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
+              <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.5H12v4.8h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/>
+              <path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.7-2.8z"/>
+              <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 20.4 7.4 23 12 23z"/>
+            </svg>
+            <span>綁定帳號並開始挑戰</span>
+          </button>
+
+          <p id="auth-status-hint" class="text-[11px] text-center text-muted">
+            系統將自動綁定您的專屬帳號並雲端保存通關進度與最高分
+          </p>
+        </div>
+      </div>
+
+      <!-- 首頁迷你排行榜預覽 -->
+      <div class="mt-6 bg-white rounded-3xl border border-line p-5 shadow-2xs">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <i data-lucide="award" class="w-4 h-4 text-amber"></i>
+            即時風雲榜 Top 5
+          </h3>
+          <button onclick="app.openLeaderboardModal()" class="text-xs text-teal font-semibold hover:underline">查看全部</button>
+        </div>
+        <div id="mini-leaderboard" class="space-y-2 text-sm">
+          <div class="text-center py-4 text-xs text-muted">載入排行榜資料中...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 畫面 2：大廳與關卡地圖 -->
+    <section id="view-lobby" class="hidden fade-in space-y-6">
+      <!-- 玩家狀態橫幅 -->
+      <div class="bg-white rounded-3xl border border-line p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal/10 text-teal">挑戰者</span>
+            <h2 id="lobby-player-name" class="text-xl font-black text-ink">玩家名稱</h2>
+            <button onclick="app.promptEditName()" class="text-muted hover:text-ink p-1 rounded-lg transition" title="修改顯示名稱">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <p class="text-xs text-muted mt-1">
+            總累積最高分：<strong id="lobby-total-score" class="text-ink text-sm">0</strong> 分 ｜ 已通過小關：<strong id="lobby-cleared-count" class="text-teal text-sm">0 / 9</strong> 關
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs bg-paper px-4 py-2.5 rounded-2xl border border-line">
+          <i data-lucide="flame" class="w-4 h-4 text-amber shrink-0"></i>
+          <span class="text-muted">連擊規則：連續答對每題加成 <strong class="text-ink">+15%</strong> 分數！</span>
+        </div>
+      </div>
+
+      <!-- 三大關卡卡片網格 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" id="stages-container">
+        <!-- 由 JS 動態渲染三大關與各自三個小關 -->
+      </div>
+    </section>
+
+    <!-- 畫面 3：遊戲進行畫面 -->
+    <section id="view-game" class="hidden fade-in max-w-3xl mx-auto">
+      <!-- 頂部狀態列：關卡資訊、連擊、分數、退出 -->
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <button onclick="app.confirmQuitGame()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-line hover:bg-paper text-xs font-bold text-muted hover:text-ink transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>返回地圖</span>
+        </button>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- 連擊顯示 -->
+          <div id="game-combo-badge" class="hidden items-center gap-1 px-3 py-1.5 rounded-xl bg-amber/15 text-amber font-black text-xs sm:text-sm">
+            <i data-lucide="zap" class="w-4 h-4 fill-amber"></i>
+            <span id="game-combo-text">Combo x1 (+15%)</span>
+          </div>
+
+          <!-- 本關得分 -->
+          <div class="px-3.5 py-1.5 rounded-xl bg-white border border-line text-xs sm:text-sm font-bold text-ink">
+            得分：<span id="game-score" class="text-teal">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 進度與倒數計時條 -->
+      <div class="bg-white rounded-3xl border border-line p-5 sm:p-7 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-bold mb-2">
+          <span id="game-stage-label" class="text-muted">第一大關・初級 (1/7)</span>
+          <span id="game-timer-text" class="text-accent font-mono text-sm">15.0s</span>
+        </div>
+
+        <!-- 倒數進度條 -->
+        <div class="w-full h-2 bg-paper rounded-full overflow-hidden border border-line/60 mb-6">
+          <div id="game-timer-bar" class="h-full bg-teal transition-all duration-100 ease-linear" style="width: 100%"></div>
+        </div>
+
+        <!-- 題型動態容器 -->
+        <div id="question-stage-area">
+          <!-- 第一關：台味夜市 UI -->
+          <div id="stage1-ui" class="hidden space-y-5">
+            <div class="flex items-center gap-2">
+              <span id="s1-qtype-badge" class="px-2.5 py-1 rounded-lg bg-ink/5 text-ink text-xs font-bold">四選一挑戰</span>
+              <span class="text-xs text-muted">請選出最道地的台灣習慣用語</span>
+            </div>
+            <h3 id="s1-question-text" class="text-lg sm:text-xl font-bold text-ink leading-relaxed"></h3>
+            <div id="s1-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2"></div>
+          </div>
+
+          <!-- 第二關：支語警察 3D 互動 UI -->
+          <div id="stage2-ui" class="hidden space-y-5">
+            <div class="flex flex-col sm:flex-row items-center gap-5">
+              <!-- 3D 模型畫布 -->
+              <div id="three-container" class="w-full sm:w-52 h-52 bg-gradient-to-b from-[#EFECE6] to-[#E2DDD4] rounded-2xl border border-line relative overflow-hidden shrink-0">
+                <div class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-white/80 backdrop-blur-xs text-[10px] font-bold text-muted">
+                  語言檢查哨 3D
+                </div>
+              </div>
+
+              <!-- 對話氣泡框 -->
+              <div class="flex-1 w-full">
+                <div class="bg-paper border-2 border-ink/15 rounded-2xl p-5 relative">
+                  <div class="text-[11px] font-bold text-teal mb-1.5 flex items-center gap-1">
+                    <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+                    <span>路人發言：</span>
+                  </div>
+                  <p id="s2-dialogue-text" class="text-base sm:text-lg font-bold text-ink leading-relaxed"></p>
+                </div>
+                <p class="text-xs text-muted mt-2.5">
+                  請判斷這句話中是否包含「中國大陸用語（支語）」？
+                </p>
+              </div>
+            </div>
+
+            <!-- 放行 / 不放行 按鈕 -->
+            <div id="s2-action-buttons" class="grid grid-cols-2 gap-3 sm:gap-4 pt-2">
+              <button onclick="app.submitStage2(false)" class="py-4 px-4 rounded-2xl bg-teal/10 hover:bg-teal hover:text-white text-teal border-2 border-teal/30 font-black text-base flex flex-col items-center justify-center gap-1 transition cursor-pointer">
+                <span class="flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-5 h-5"></i> 放行</span>
+                <span class="text-[11px] font-normal opacity-80">純道地台灣用語</span>
+              </button>
+
+              <button onclick="app.submitStage2(true)" class="py-4 px-4 rounded-2xl bg-accent/10 hover:bg-accent hover:text-white text-accent border-2 border-accent/30 font-black text-base flex flex-col items-center justify-center gap-1 transition cursor-pointer">
+                <span class="flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-5 h-5"></i> 不放行！</span>
+                <span class="text-[11px] font-normal opacity-80">抓到支語出沒</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 第三關：國文老師紅筆批改 UI -->
+          <div id="stage3-ui" class="hidden space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-lg bg-accent/10 text-accent text-xs font-bold flex items-center gap-1">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i> 紅筆批改模式
+                </span>
+                <span class="text-xs text-muted">點擊詞語圈出支語（可能 0～3 個）</span>
+              </div>
+              <span id="s3-selected-count" class="text-xs font-bold text-ink bg-paper px-2.5 py-1 rounded-lg border border-line">
+                已圈選：0 個詞彙
+              </span>
+            </div>
+
+            <!-- 模擬學生考卷區 -->
+            <div class="exam-paper rounded-2xl p-5 sm:p-7 pl-9 sm:pl-11">
+              <div class="text-[11px] font-bold text-muted mb-2 tracking-widest uppercase">學生作文／聯絡簿片段</div>
+              <div id="s3-passage-container" class="text-lg sm:text-xl leading-loose text-ink font-medium tracking-wide">
+                <!-- 動態切詞按鈕 -->
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-1">
+              <button id="s3-clear-btn" onclick="app.clearStage3Selection()" class="px-4 py-3 rounded-xl border border-line text-xs font-bold text-muted hover:text-ink transition">
+                清除重圈
+              </button>
+              <button id="s3-submit-btn" onclick="app.submitStage3()" class="flex-1 sm:flex-initial px-6 py-3 rounded-xl bg-accent hover:bg-accent/90 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition cursor-pointer">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span id="s3-submit-label">批改完成（無支語）</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 作答回饋與文化詳解面板 (作答後顯示) -->
+        <div id="feedback-panel" class="hidden mt-6 pt-6 border-t border-line fade-in">
+          <div id="feedback-banner" class="rounded-2xl p-4 mb-4 flex items-start gap-3">
+            <div id="feedback-icon" class="mt-0.5 shrink-0"></div>
+            <div class="flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <h4 id="feedback-title" class="font-black text-base"></h4>
+                <span id="feedback-points" class="font-mono font-bold text-sm"></span>
+              </div>
+              <p id="feedback-answer-summary" class="text-xs font-bold mt-1 opacity-90"></p>
+            </div>
+          </div>
+
+          <!-- 文化對照詳解卡 -->
+          <div class="bg-paper rounded-2xl p-4 sm:p-5 border border-line space-y-2">
+            <div class="text-xs font-bold text-ink flex items-center gap-1.5">
+              <i data-lucide="book-open" class="w-4 h-4 text-teal"></i>
+              <span>正確答案與文化語言詳解</span>
+            </div>
+            <p id="feedback-explanation" class="text-sm text-ink/85 leading-relaxed whitespace-pre-line"></p>
+          </div>
+
+          <!-- 必須手動點擊下一題 -->
+          <div class="mt-5 flex justify-end">
+            <button id="btn-next-question" onclick="app.nextQuestion()" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-ink hover:bg-ink/90 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
+              <span>下一題</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 畫面 4：小關結算畫面 -->
+    <section id="view-summary" class="hidden fade-in max-w-lg mx-auto">
+      <div class="bg-white rounded-3xl border border-line p-6 sm:p-8 text-center shadow-sm">
+        <div id="summary-badge-icon" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4"></div>
+        <h2 id="summary-title" class="text-2xl font-black text-ink">小關結算</h2>
+        <p id="summary-subtitle" class="text-sm text-muted mt-1"></p>
+
+        <div class="grid grid-cols-3 gap-3 my-6">
+          <div class="bg-paper rounded-2xl p-3.5 border border-line">
+            <div class="text-[11px] text-muted font-bold">本關得分</div>
+            <div id="summary-score" class="text-xl font-black text-teal mt-0.5">0</div>
+          </div>
+          <div class="bg-paper rounded-2xl p-3.5 border border-line">
+            <div class="text-[11px] text-muted font-bold">答對題數</div>
+            <div id="summary-correct" class="text-xl font-black text-ink mt-0.5">0/7</div>
+          </div>
+          <div class="bg-paper rounded-2xl p-3.5 border border-line">
+            <div class="text-[11px] text-muted font-bold">最高連擊</div>
+            <div id="summary-max-combo" class="text-xl font-black text-amber mt-0.5">0</div>
+          </div>
+        </div>
+
+        <div id="summary-unlock-notice" class="hidden mb-6 px-4 py-3 rounded-xl bg-teal/10 text-teal text-xs font-bold">
+          🎉 恭喜達成通關門檻！已解鎖下一個挑戰關卡！
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button onclick="app.goHome()" class="flex-1 py-3 px-4 rounded-xl border border-line hover:bg-paper font-bold text-sm text-ink transition cursor-pointer">
+            返回關卡地圖
+          </button>
+          <button id="summary-next-btn" onclick="app.playNextSubStage()" class="flex-1 py-3 px-4 rounded-xl bg-ink hover:bg-ink/90 text-white font-bold text-sm transition cursor-pointer">
+            挑戰下一小關
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="border-t border-line py-5 text-center text-xs text-muted">
+    <p>高中專題研究：《中國大陸用語對台灣文化與日常語言習慣之影響》互動測驗平台</p>
+  </footer>
+
+  <!-- 排行榜彈窗 Modal -->
+  <div id="modal-leaderboard" class="hidden fixed inset-0 z-50 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-line max-w-lg w-full max-h-[85vh] flex flex-col shadow-xl fade-in">
+      <div class="p-5 border-b border-line flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="trophy" class="w-5 h-5 text-amber"></i>
+          <h3 class="font-black text-lg text-ink">作答者榮譽排行榜</h3>
+        </div>
+        <button onclick="app.closeLeaderboardModal()" class="p-1.5 rounded-xl hover:bg-paper text-muted hover:text-ink transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="full-leaderboard-list" class="p-5 overflow-y-auto space-y-2.5 flex-1">
+        <!-- 動態渲染排行榜 -->
+      </div>
+      <div class="p-4 border-t border-line bg-paper rounded-b-3xl text-center text-[11px] text-muted">
+        分數計算為各小關最高紀錄總和，資料即時同步保存
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂訊息提示框 (取代 alert/confirm) -->
+  <div id="modal-dialog" class="hidden fixed inset-0 z-50 bg-ink/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-line max-w-sm w-full p-6 shadow-xl fade-in">
+      <h3 id="dialog-title" class="font-black text-lg text-ink">提示</h3>
+      <p id="dialog-message" class="text-sm text-muted mt-2 leading-relaxed"></p>
+      <div id="dialog-input-wrap" class="hidden mt-4">
+        <input type="text" id="dialog-input" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-sm focus:outline-none focus:border-ink" />
+      </div>
+      <div class="mt-6 flex justify-end gap-2.5">
+        <button id="dialog-cancel" class="px-4 py-2 rounded-xl border border-line text-xs font-bold text-muted hover:text-ink">取消</button>
+        <button id="dialog-confirm" class="px-5 py-2 rounded-xl bg-ink text-white text-xs font-bold hover:bg-ink/90">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK & 主程式邏輯 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==========================================
+    // 1. 完整 57 題台灣文化與支語對照題庫
+    // ==========================================
+    const GAME_DATA = {
+      stages: [
+        {
+          id: 1,
+          title: "第一大關：台味夜市",
+          subtitle: "食物與飲食文化篇",
+          icon: "utensils",
+          timeLimit: 15,
+          passThreshold: 5, // 7題答對5題過關
+          description: "夜市小吃攤藏著外來菜單用語！限時 15 秒，找出最道地的台灣食物名稱。",
+          subStages: [
+            {
+              id: "1-1",
+              name: "初級：夜市入門攤",
+              questions: [
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "逛台灣夜市想點一份炸薯條或馬鈴薯料理，台灣菜單上應該寫什麼？",
+                  options: ["土豆絲", "馬鈴薯", "洋芋擦擦", "地豆片"],
+                  answer: 1,
+                  explanation: "台灣稱 Solanum tuberosum 為「馬鈴薯」（台語稱荷蘭薯）；中國大陸多稱「土豆」，而在台灣「土豆」指的是花生！"
+                },
+                {
+                  type: "binary",
+                  badge: "二選一快問快打",
+                  prompt: "飲料店招牌寫著：「新鮮【酸奶】水果撈，第二杯半價！」請問「酸奶」是台灣傳統習慣用語嗎？",
+                  options: ["是，台灣本來就這樣叫", "否，這是中國用語（台灣稱優格／優酪乳）"],
+                  answer: 1,
+                  explanation: "台灣習慣將發酵乳製品稱為「優格」（固態）或「優酪乳」（液態），「酸奶」則是中國大陸的普遍稱呼。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "早餐店菜單誤植了中國用語「金槍魚蛋餅」，老闆想改回台灣道地說法，應該改成？",
+                  options: ["鮭魚蛋餅", "鮪魚蛋餅", "旗魚蛋餅", "秋刀魚蛋餅"],
+                  answer: 1,
+                  explanation: "台灣早餐店經典口味是「鮪魚」（Tuna），中國大陸與港澳地區則多音譯或稱為「金槍魚」。"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "熱炒店點了一盤「西紅柿炒蛋」，在台灣的家常菜與自助餐店都稱為什麼？",
+                  options: ["紅茄炒蛋", "番茄炒蛋", "聖女果炒蛋", "柿子炒蛋"],
+                  answer: 1,
+                  explanation: "台灣統稱「番茄」（大番茄或小番茄），中國大陸北方多稱「西紅柿」，小番茄則常被稱為「聖女果」。"
+                },
+                {
+                  type: "binary",
+                  badge: "二選一快問快打",
+                  prompt: "宵夜攤販喊著：「現煮【方便麵】加蛋只要 50 元！」請問「方便麵」是支語嗎？",
+                  options: ["是支語（台灣稱泡麵／速食麵）", "不是支語（台灣都這樣說）"],
+                  answer: 0,
+                  explanation: "台灣日常幾乎都說「泡麵」，正式包裝標示為「速食麵」；「方便麵」則是中國大陸的標準用語。"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "台灣知名伴手禮「鳳梨酥」，如果到了中國大陸，當地的「鳳梨」通常被稱為什麼？",
+                  options: ["黃梨", "菠蘿", "番梨", "蜜梨"],
+                  answer: 1,
+                  explanation: "台灣稱「鳳梨」（台語旺來），中國大陸普遍稱為「菠蘿」。有趣的是台灣麵包店的「菠蘿麵包」則是源自香港的名稱。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "夜市牛排館寫著「免費供應【黃油】餐包」，台灣人習慣的說法應該是什麼？",
+                  options: ["牛油餐包", "奶油餐包", "乳脂餐包", "酥油餐包"],
+                  answer: 1,
+                  explanation: "台灣將 Butter 稱為「奶油」（鮮奶油則稱 Cream）；中國大陸將 Butter 稱為「黃油」，把 Cream 稱為「奶油」。"
+                }
+              ]
+            },
+            {
+              id: "1-2",
+              name: "中級：巷弄美食街",
+              questions: [
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "甜點店推出「【芝士】奶蓋綠茶」，台灣原本最普遍的音譯名稱是什麼？",
+                  options: ["起司", "乳酪磚", "奶酪", "芝士"],
+                  answer: 0,
+                  explanation: "台灣習慣將 Cheese 音譯為「起司」或意譯「乳酪」；「芝士」是粵語與中國大陸的音譯，近年隨手搖飲傳入台灣。"
+                },
+                {
+                  type: "binary",
+                  badge: "二選一快問快打",
+                  prompt: "水果攤標示：「台東產地直送【番荔枝】」，請問「番荔枝」是中國支語嗎？",
+                  options: ["是支語", "不是，這是台灣「釋迦」的學名／正式名稱"],
+                  answer: 1,
+                  explanation: "台灣俗稱「釋迦」，其植物學正式名稱正是「番荔枝」！這不是支語，反而是台灣農業教科書上的標準名稱。"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "冰果室菜單寫著「紅豆【冰激凌】」，台灣道地的說法應該是什麼？",
+                  options: ["雪糕", "冰淇淋", "冰棒", "綿綿冰"],
+                  answer: 1,
+                  explanation: "台灣稱 Ice cream 為「冰淇淋」，中國大陸則音譯為「冰激凌」或「雪糕」。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "火鍋店點菜機出現「【包菜】一份」，台灣火鍋店與高麗菜飯都稱它為什麼？",
+                  options: ["大白菜", "高麗菜", "娃娃菜", "青江菜"],
+                  answer: 1,
+                  explanation: "台灣受日治時期影響（源自甘藍的荷蘭語 Kool），習慣稱為「高麗菜」；中國大陸則多稱「包菜」、「圓白菜」或「捲心菜」。"
+                },
+                {
+                  type: "binary",
+                  badge: "二選一快問快打",
+                  prompt: "零食包裝上寫著「海苔味【薯片】」，請問「薯片」是台灣習慣用語嗎？",
+                  options: ["是，台灣人都說薯片", "否，台灣習慣說「洋芋片」"],
+                  answer: 1,
+                  explanation: "台灣將 Potato chips 稱為「洋芋片」，中國大陸與香港則多稱為「薯片」。"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "便當店配菜常見的「【花菜】炒肉片」，台灣人日常大多怎麼稱呼這種蔬菜？",
+                  options: ["菜花／花椰菜", "西蘭花", "芥藍菜", "油菜花"],
+                  answer: 0,
+                  explanation: "台灣通常稱為「花椰菜」或「菜花」；中國大陸多稱「花菜」，綠花椰菜則稱為「西蘭花」。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "咖啡廳推出「【吞拿魚】三明治」，這其實是哪種魚類的音譯？",
+                  options: ["旗魚", "鮪魚", "鱈魚", "鰹魚"],
+                  answer: 1,
+                  explanation: "「吞拿魚」是香港與中國沿海對 Tuna 的音譯，在台灣就是大家熟悉的「鮪魚」。"
+                }
+              ]
+            },
+            {
+              id: "1-3",
+              name: "高級：老饕文化考驗",
+              questions: [
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "手搖飲店新品「楊枝甘露」裡面的「西米露」，其原料【西谷米】在中國常被簡稱為什麼？",
+                  options: ["西米", "珍珠", "粉圓", "芋圓"],
+                  answer: 0,
+                  explanation: "台灣傳統甜品常稱「西谷米」或「西米露」，中國大陸簡稱「西米」；而台灣手搖飲的靈魂則是「粉圓／波霸／珍珠」。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "日式料理店菜單出現「炙燒【三文魚】握壽司」，台灣日料店絕對會寫成什麼？",
+                  options: ["鮪魚", "鮭魚", "鯛魚", "鰤魚"],
+                  answer: 1,
+                  explanation: "台灣受日語（鮭 Sake）與在地漁業影響稱「鮭魚」，中國大陸與港澳則音譯 Salmon 為「三文魚」。"
+                },
+                {
+                  type: "binary",
+                  badge: "二選一快問快打",
+                  prompt: "菜市場阿嬤說：「今天買了一顆很甜的【木瓜】。」請問「木瓜」在兩岸名稱相同嗎？",
+                  options: ["相同，兩岸都叫木瓜", "不同，中國叫番薯"],
+                  answer: 0,
+                  explanation: "水果「木瓜」在兩岸都稱木瓜（或番木瓜）。但要注意，台灣的「地瓜／番薯」在中國常被稱為「紅薯」或「白薯」！"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "早餐買「【吞拿魚】玉米【煎餅】」，若是道地台灣早餐店，這兩樣東西分別叫什麼？",
+                  options: ["鮪魚玉米蛋餅", "鮭魚玉米蔥油餅", "鱈魚玉米可麗餅", "旗魚玉米抓餅"],
+                  answer: 0,
+                  explanation: "台灣早餐店經典組合是「鮪魚玉米蛋餅」；中國大陸則將類似餅皮統稱為「煎餅」或「手抓餅」。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "西餐廳前菜寫著「凱撒沙拉配【聖女果】」，台灣菜單應該寫成什麼？",
+                  options: ["無花果", "小番茄", "百香果", "奇異果"],
+                  answer: 1,
+                  explanation: "「聖女果」是中國大陸對小番茄（Cherry tomato）的稱呼，台灣直接稱為「小番茄」或直接寫品種名（如玉女番茄）。"
+                },
+                {
+                  type: "choice",
+                  badge: "四選一挑戰",
+                  prompt: "在台灣喝「【酸梅湯】」消暑，若看到菜單寫「【烏梅汁】」，這兩者都是台灣傳統飲品嗎？",
+                  options: ["都是台灣常見傳統飲品", "烏梅汁是支語", "酸梅湯是支語", "兩者都是支語"],
+                  answer: 0,
+                  explanation: "酸梅湯與烏梅汁都是台灣夜市與傳統麵攤常見的古早味飲品！辨識支語時也要避免過度恐慌（俗稱「支語警察誤判」）。"
+                },
+                {
+                  type: "choice",
+                  badge: "詞彙替換題",
+                  prompt: "烘焙坊寫著「現烤【曲奇餅乾】禮盒」，台灣傳統烘焙業最常怎麼稱呼這種西式餅乾？",
+                  options: ["手工餅乾／西點餅乾", "蘇打餅", "煎餅", "桃酥"],
+                  answer: 0,
+                  explanation: "「曲奇」是粵語與中國大陸對 Cookie 的音譯，台灣一般直接稱「手工餅乾」或「餅乾」。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          title: "第二大關：支語警察",
+          subtitle: "日常用語檢查哨",
+          icon: "shield-check",
+          timeLimit: 20,
+          passThreshold: 5,
+          description: "駐守 3D 語言檢查哨！聆聽路人對話，20 秒內決定【放行】或【不放行】。",
+          subStages: [
+            {
+              id: "2-1",
+              name: "初級：社群媒體巡邏",
+              questions: [
+                {
+                  dialogue: "「這支【視頻】拍得超好笑，快分享到群組！」",
+                  hasZhiyu: true,
+                  zhiyuWord: "視頻",
+                  twWord: "影片",
+                  explanation: "台灣習慣稱為「影片」，「視頻」是中國大陸對 Video 的譯詞，隨短影音平台大量流入台灣。"
+                },
+                {
+                  dialogue: "「昨天去信義區逛街，發現那間新開的餐廳品質很不錯。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "這句話完全使用台灣習慣用語！「品質」是台灣標準用詞（中國大陸則常說「質量」）。"
+                },
+                {
+                  dialogue: "「這家網拍衣服的【質量】也太差了吧，洗一次就縮水。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "質量",
+                  twWord: "品質",
+                  explanation: "在台灣物理學中「質量」指物體所含物質的量（Mass）；形容商品好壞台灣都說「品質」，中國大陸才說「質量」。"
+                },
+                {
+                  dialogue: "「【早上好】！今天天氣真好，我們一起去吃早餐吧。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "早上好",
+                  twWord: "早安",
+                  explanation: "台灣人打招呼習慣說「早安」、「午安」、「晚安」；「早上好」、「晚上好」是中國大陸的問候習慣。"
+                },
+                {
+                  dialogue: "「我的電腦【軟體】需要更新，不然開會沒辦法螢幕分享。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "台灣資訊用語為「軟體」、「硬體」、「記憶體」；中國大陸則稱為「軟件」、「硬件」、「內存」。此句完全正確！"
+                },
+                {
+                  dialogue: "「那個新轉來的同學【顏值】很高，全班都在討論他。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "顏值",
+                  twWord: "長相／外貌／帥氣度",
+                  explanation: "「顏值」源自日文與中國網路用語，用來量化外貌分數；台灣傳統多說「長相出眾」、「外型亮眼」或「很帥／很美」。"
+                },
+                {
+                  dialogue: "「你放心，這件事交給我處理，我【立馬】幫你聯絡！」",
+                  hasZhiyu: true,
+                  zhiyuWord: "立馬",
+                  twWord: "立刻／馬上",
+                  explanation: "台灣習慣說「立刻」或「馬上」，「立馬」是中國北方方言與網路流行語，近年在台灣年輕族群中相當常見。"
+                }
+              ]
+            },
+            {
+              id: "2-2",
+              name: "中級：職場與生活對話",
+              questions: [
+                {
+                  dialogue: "「這項專案的執行【水平】很高，客戶非常滿意。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "水平",
+                  twWord: "水準",
+                  explanation: "形容能力、程度或表現高低時，台灣習慣用「水準」（如生活水準、英文水準）；中國大陸則普遍使用「水平」。"
+                },
+                {
+                  dialogue: "「請大家把手機調成靜音，電影馬上就要開演了。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "完全沒有支語！台灣說「手機」、「靜音」、「電影」，中國大陸有時會說「手機調成震動／静音」、「影片上映」。"
+                },
+                {
+                  dialogue: "「他做事非常【靠譜】，把活動交給他籌備準沒錯。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "靠譜",
+                  twWord: "可靠／穩重／讓人放心",
+                  explanation: "「靠譜」源自中國北方方言（意指符合標準、可靠），台灣習慣說「可靠」、「靠得住」或「穩當」。"
+                },
+                {
+                  dialogue: "「手機【內存】空間不足了，我得刪掉一些舊照片。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "內存",
+                  twWord: "記憶體／儲存空間",
+                  explanation: "台灣科技詞彙稱 RAM 為「記憶體」、Storage 為「儲存空間」或「容量」；中國大陸則統稱「內存」。"
+                },
+                {
+                  dialogue: "「週末我想去圖書館借幾本小說，順便吹吹冷氣。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "道地台灣生活用語！台灣稱「冷氣」，中國大陸則習慣稱為「空調」。"
+                },
+                {
+                  dialogue: "「這部電影的劇情非常【走心】，看完讓人感動落淚。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "走心",
+                  twWord: "用心／感人／觸動人心",
+                  explanation: "「走心」是中國流行語，原意有「上心、用心」或「往心裡去」之意；台灣通常直接說「很用心」或「很感人」。"
+                },
+                {
+                  dialogue: "「這次比賽全靠隊友【給力】，我們才能順利拿下冠軍！」",
+                  hasZhiyu: true,
+                  zhiyuWord: "給力",
+                  twWord: "罩／幫大忙／表現亮眼",
+                  explanation: "「給力」最早源於中國東北方言並因網路爆紅；台灣年輕人則習慣說「很罩」、「超強」或「很幫忙」。"
+                }
+              ]
+            },
+            {
+              id: "2-3",
+              name: "高級：語感細微辨析",
+              questions: [
+                {
+                  dialogue: "「我們下週要進行跨部門【溝通】，確認活動細節。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "「溝通」是兩岸共用的標準詞彙！需要注意的是中國大陸在對外宣傳或特定語境常說「對接」，台灣則說「接洽」或「聯繫」。"
+                },
+                {
+                  dialogue: "「這家店的服務態度超好，我決定要【種草】給所有朋友！」",
+                  hasZhiyu: true,
+                  zhiyuWord: "種草",
+                  twWord: "推薦／推坑",
+                  explanation: "「種草」是中國美妝與社群（如小紅書）用語，意指「讓人產生購買慾望」；台灣網路社群習慣說「推坑」或「大推」。"
+                },
+                {
+                  dialogue: "「雖然遇到一點小挫折，但只要調整心態就能重新出發。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "語句流暢自然，沒有任何中國流行語或特定詞彙，可以安心放行！"
+                },
+                {
+                  dialogue: "「他在網路上發表這種言論，簡直【刷新三觀】！」",
+                  hasZhiyu: true,
+                  zhiyuWord: "刷新三觀",
+                  twWord: "顛覆認知／令人傻眼",
+                  explanation: "「三觀」（世界觀、人生觀、價值觀）與「刷新三觀／毀三觀」是中國網路高頻詞；台灣習慣說「顛覆認知」或「令人大開眼界」。"
+                },
+                {
+                  dialogue: "「我們需要跟廠商【對接】一下，確認明天的交貨時間。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "對接",
+                  twWord: "接洽／聯繫／確認",
+                  explanation: "「對接」原為太空船軌道接合術語，中國職場將其泛化為「聯絡、接洽」；台灣職場習慣說「接洽」、「聯繫」或「窗口確認」。"
+                },
+                {
+                  dialogue: "「今天搭捷運上班的時候，差一點就趕不上打卡時間。」",
+                  hasZhiyu: false,
+                  zhiyuWord: "無",
+                  twWord: "純台灣用語",
+                  explanation: "「捷運」是台灣專屬大眾運輸名稱（中國稱「地鐵」，香港稱「港鐵」），完全道地！"
+                },
+                {
+                  dialogue: "「這套課程的內容非常【硬核】，沒有基礎的人可能會聽不懂。」",
+                  hasZhiyu: true,
+                  zhiyuWord: "硬核",
+                  twWord: "硬派／高難度／紮實",
+                  explanation: "「硬核」是英文 Hardcore 的直譯，在中國網路廣泛用於形容「難度高、非常專業」；台灣多說「很硬」、「高難度」或「紮實」。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          title: "第三大關：國文老師",
+          subtitle: "學校用詞紅筆批改",
+          icon: "pen-tool",
+          timeLimit: 25,
+          passThreshold: 4, // 5題答對4題過關
+          description: "化身台灣國文老師！25 秒內用紅筆圈出學生文章中隱藏的支語（0～3 個）。",
+          subStages: [
+            {
+              id: "3-1",
+              name: "初級：聯絡簿週記批改",
+              questions: [
+                {
+                  tokens: ["今天", "在", "學校", "遇到", "隔壁班", "的", "學霸", "，", "他", "分享", "了", "很多", "讀書", "方法", "，", "讓", "我", "收穫", "滿滿", "。"],
+                  targets: [6], // 學霸
+                  explanation: "【學霸】是中國大陸校園流行語（指成績極優異的學生），台灣傳統校園多稱為「資優生」、「高材生」或「書卷獎得主」。"
+                },
+                {
+                  tokens: ["這週", "班會課", "討論", "園遊會", "的", "擺攤", "主題", "，", "大家", "都", "非常", "踴躍", "發言", "，", "氣氛", "十分", "熱絡", "。"],
+                  targets: [], // 0個支語
+                  explanation: "本篇週記完全使用道地台灣校園用語（「班會課」、「園遊會」、「擺攤」），沒有任何支語！"
+                },
+                {
+                  tokens: ["早上", "班主任", "在", "朝會", "時", "表揚", "了", "熱心", "助人", "的", "同學", "，", "充滿", "了", "滿滿", "的", "正能量", "。"],
+                  targets: [1, 16], // 班主任, 正能量
+                  explanation: "1.【班主任】：台灣中小學稱為「班導師」或「導師」（中國才稱班主任）。\n2.【正能量】：中國網路高頻詞，台灣習慣說「正面能量」或「正向思考」。"
+                },
+                {
+                  tokens: ["運動會", "接力賽", "時", "，", "全班", "在", "操場", "邊", "大聲", "加油", "，", "這", "表現", "真是", "太", "給力", "了", "！"],
+                  targets: [15], // 給力
+                  explanation: "【給力】為中國大陸流行語，台灣學生在運動會加油時通常會說「太神啦」、「超罩」或「太棒了」。"
+                },
+                {
+                  tokens: ["老師", "在", "課堂", "上", "播放", "了", "一段", "生態", "保育", "視頻", "，", "大家", "看", "完", "都", "忍不住", "為", "志工", "點讚", "。"],
+                  targets: [9, 18], // 視頻, 點讚
+                  explanation: "1.【視頻】：台灣稱「影片」。\n2.【點讚】：台灣社群習慣說「按讚」，中國大陸平台則稱為「點讚」。"
+                }
+              ]
+            },
+            {
+              id: "3-2",
+              name: "中級：段考作文診斷",
+              questions: [
+                {
+                  tokens: ["現在", "升學", "競爭", "激烈", "，", "同學", "之間", "嚴重", "內卷", "，", "連", "下課", "時間", "都", "在", "瘋狂", "刷題", "。"],
+                  targets: [8, 16], // 內卷, 刷題
+                  explanation: "1.【內卷】：中國大陸社會與校園流行語，指過度內部競爭卻沒有實質成長，台灣多說「惡性競爭」。\n2.【刷題】：中國升學用語，台灣學生習慣說「寫題庫」或「練歷屆試題」。"
+                },
+                {
+                  tokens: ["模擬考", "成績", "公布", "後", "，", "我", "決定", "重新", "調整", "作息", "，", "每天", "留", "在", "自習室", "複習", "功課", "。"],
+                  targets: [],
+                  explanation: "本段作文完全沒有支語！「模擬考」、「自習室」、「複習」皆為台灣學生日常標準用語。"
+                },
+                {
+                  tokens: ["身為", "一名", "高二", "學生", "，", "我們", "要", "提升", "個人", "素質", "，", "遇事", "保持", "淡定", "，", "打造", "硬核", "實力", "。"],
+                  targets: [9, 13, 16], // 素質, 淡定, 硬核
+                  explanation: "1.【素質】：台灣形容人的品格修養多用「素養」或「教養」（中國泛用素質）。\n2.【淡定】：源自中國網路流行語，台灣傳統說「冷靜」、「沉著」。\n3.【硬核】：中國網路用語，台灣說「紮實」或「堅強」。"
+                },
+                {
+                  tokens: ["這學期", "社團", "幹部", "訓練", "非常", "走心", "，", "學長姐", "也", "很", "靠譜", "，", "讓", "新生", "很快", "融入", "團隊", "。"],
+                  targets: [5, 10], // 走心, 靠譜
+                  explanation: "1.【走心】：中國用語，台灣寫作宜用「用心」或「真誠」。\n2.【靠譜】：中國北方方言，台灣宜用「可靠」或「值得信賴」。"
+                },
+                {
+                  tokens: ["園遊會", "當天", "我們", "班", "賣", "的", "手工", "餅乾", "大受", "好評", "，", "連", "校長", "都", "特地", "來", "打卡", "留念", "。"],
+                  targets: [16], // 打卡
+                  explanation: "【打卡】原為上班簽到，台灣早期臉書時代指「標記地點」，近年受中國旅遊社群影響泛指「拍照留念、踩點」，正式作文建議寫「拍照留念」。"
+                }
+              ]
+            },
+            {
+              id: "3-3",
+              name: "高級：專題小論文審查",
+              questions: [
+                {
+                  tokens: ["透過", "大數據", "分析", "發現", "，", "短", "視頻", "平台", "正", "逐步", "滲透", "並", "影響", "青少年", "的", "三觀", "與", "表達", "水平", "。"],
+                  targets: [6, 15, 18], // 視頻, 三觀, 水平
+                  explanation: "1.【視頻】：台灣學術與日常皆稱「影片」。\n2.【三觀】：中國網路用語，正式論文應寫「價值觀與世界觀」。\n3.【水平】：台灣表達能力高低應寫「水準」。"
+                },
+                {
+                  tokens: ["在", "執行", "專題", "訪談", "前", "，", "組員", "必須", "先", "與", "受訪者", "對接", "時間", "，", "並", "確保", "錄音", "質量", "清晰", "。"],
+                  targets: [11, 17], // 對接, 質量
+                  explanation: "1.【對接】：中國職場用語，台灣論文應寫「聯繫」或「接洽」。\n2.【質量】：台灣應寫「品質」。"
+                },
+                {
+                  tokens: ["本研究", "旨在", "探討", "社群", "媒體", "演算法", "對", "高中生", "日常", "詞彙", "選擇", "與", "語感", "變遷", "之", "影響", "。"],
+                  targets: [],
+                  explanation: "非常標準且嚴謹的台灣學術摘要寫法！沒有任何支語混入。"
+                },
+                {
+                  tokens: ["許多", "網紅", "透過", "種草", "文案", "吸引", "粉絲", "，", "這種", "營銷", "模式", "雖然", "吸睛", "，", "卻", "容易", "造成", "跟風", "消費", "。"],
+                  targets: [3, 9, 12], // 種草, 營銷, 吸睛
+                  explanation: "1.【種草】：中國社群用語，台灣應寫「推薦」或「生火」。\n2.【營銷】：中國商管用語，台灣稱為「行銷」。\n3.【吸睛】：中國新聞與網路高頻詞（吸引眼球縮寫），台灣傳統寫作多用「引人注目」或「亮眼」。"
+                },
+                {
+                  tokens: ["面對", "外來", "網路", "詞彙", "的", "衝擊", "，", "我們", "不應", "盲目", "排斥", "，", "而", "應", "立馬", "建立", "本土", "語料庫", "。"],
+                  targets: [14], // 立馬
+                  explanation: "【立馬】為中國口語詞彙，不適合出現在正式小論文中，台灣學術寫作應改為「立即」或「儘速」。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    // ==========================================
+    // 2. Three.js 3D 互動角色系統 (第二大關專用)
+    // ==========================================
+    class Checkpoint3DCharacter {
+      constructor(containerId) {
+        this.container = document.getElementById(containerId);
+        this.scene = null;
+        this.camera = null;
+        this.renderer = null;
+        this.characterGroup = null;
+        this.headGroup = null;
+        this.leftArm = null;
+        this.rightArm = null;
+        this.animState = 'idle'; // idle, talk, happy, shock
+        this.animTimer = 0;
+        this.isInitialized = false;
+        this.rafId = null;
+      }
+
+      init() {
+        if (this.isInitialized || !this.container) return;
+        const width = this.container.clientWidth || 208;
+        const height = this.container.clientHeight || 208;
+
+        this.scene = new THREE.Scene();
+
+        this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+        this.camera.position.set(0, 1.35, 4.2);
+        this.camera.lookAt(0, 1.0, 0);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setSize(width, height);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.container.appendChild(this.renderer.domElement);
+
+        // 柔和燈光
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        this.scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.8);
+        dirLight.position.set(3, 5, 4);
+        this.scene.add(dirLight);
+
+        // 建構簡約幾何風格 3D 人物
+        this.buildCharacter();
+
+        // 檢查哨小櫃台
+        const deskGeo = new THREE.BoxGeometry(2.4, 0.6, 0.7);
+        const deskMat = new THREE.MeshStandardMaterial({ color: 0x2A7B76, roughness: 0.6 });
+        const desk = new THREE.Mesh(deskGeo, deskMat);
+        desk.position.set(0, 0.15, 0.75);
+        this.scene.add(desk);
+
+        // 視窗縮放監聽
+        window.addEventListener('resize', () => this.onResize());
+
+        this.isInitialized = true;
+        this.animate();
+      }
+
+      buildCharacter() {
+        this.characterGroup = new THREE.Group();
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xFAD7B8, roughness: 0.5 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0x1E242B, roughness: 0.7 });
+        const capMat = new THREE.MeshStandardMaterial({ color: 0xD9534F, roughness: 0.5 });
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+
+        // 身體
+        const bodyGeo = new THREE.CylinderGeometry(0.42, 0.52, 0.95, 20);
+        const body = new THREE.Mesh(bodyGeo, shirtMat);
+        body.position.y = 0.75;
+        this.characterGroup.add(body);
+
+        // 頭部群組
+        this.headGroup = new THREE.Group();
+        this.headGroup.position.y = 1.55;
+
+        const headGeo = new THREE.SphereGeometry(0.45, 24, 24);
+        const head = new THREE.Mesh(headGeo, skinMat);
+        this.headGroup.add(head);
+
+        // 眼睛
+        const eyeGeo = new THREE.SphereGeometry(0.055, 12, 12);
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.15, 0.05, 0.41);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.15, 0.05, 0.41);
+        this.headGroup.add(leftEye, rightEye);
+
+        // 台灣小紅帽 / 鴨舌帽
+        const capCrown = new THREE.Mesh(
+          new THREE.SphereGeometry(0.46, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
+          capMat
+        );
+        capCrown.position.y = 0.04;
+        const capVisor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.38, 0.04, 16, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
+          capMat
+        );
+        capVisor.position.set(0, 0.14, 0.35);
+        capVisor.rotation.x = 0.2;
+        this.headGroup.add(capCrown, capVisor);
+
+        this.characterGroup.add(this.headGroup);
+
+        // 左右手臂
+        const armGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.65, 12);
+        this.leftArm = new THREE.Mesh(armGeo, skinMat);
+        this.leftArm.position.set(-0.58, 0.85, 0.1);
+        this.leftArm.rotation.z = 0.25;
+
+        this.rightArm = new THREE.Mesh(armGeo, skinMat);
+        this.rightArm.position.set(0.58, 0.85, 0.1);
+        this.rightArm.rotation.z = -0.25;
+
+        this.characterGroup.add(this.leftArm, this.rightArm);
+        this.scene.add(this.characterGroup);
+      }
+
+      setState(state) {
+        this.animState = state;
+        this.animTimer = 0;
+      }
+
+      onResize() {
+        if (!this.container || !this.renderer || !this.camera) return;
+        const width = this.container.clientWidth;
+        const height = this.container.clientHeight;
+        if (width > 0 && height > 0) {
+          this.camera.aspect = width / height;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(width, height);
+        }
+      }
+
+      animate() {
+        this.rafId = requestAnimationFrame(() => this.animate());
+        const t = performance.now() * 0.004;
+
+        if (this.characterGroup && this.headGroup) {
+          if (this.animState === 'talk') {
+            this.headGroup.rotation.x = Math.sin(t * 2.5) * 0.12;
+            this.headGroup.rotation.y = Math.sin(t * 1.2) * 0.15;
+            this.rightArm.rotation.z = -0.5 + Math.sin(t * 3) * 0.35;
+            this.characterGroup.position.y = Math.abs(Math.sin(t * 2)) * 0.04;
+          } else if (this.animState === 'happy') {
+            this.characterGroup.position.y = Math.abs(Math.sin(t * 3.5)) * 0.28;
+            this.leftArm.rotation.z = 2.4;
+            this.rightArm.rotation.z = -2.4;
+            this.headGroup.rotation.y = Math.sin(t * 2) * 0.2;
+          } else if (this.animState === 'shock') {
+            this.characterGroup.position.y = 0;
+            this.headGroup.rotation.y = Math.sin(t * 5) * 0.35;
+            this.headGroup.rotation.x = -0.15;
+            this.leftArm.rotation.z = 0.8;
+            this.rightArm.rotation.z = -0.8;
+          } else {
+            this.characterGroup.position.y = Math.sin(t) * 0.02;
+            this.headGroup.rotation.x = 0;
+            this.headGroup.rotation.y = Math.sin(t * 0.5) * 0.08;
+            this.leftArm.rotation.z = 0.25;
+            this.rightArm.rotation.z = -0.25;
+          }
+        }
+
+        if (this.renderer && this.scene && this.camera) {
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+    }
+
+    // ==========================================
+    // 3. 應用程式狀態與核心引擎
+    // ==========================================
+    class TaiwanLanguageGameApp {
+      constructor() {
+        this.auth = null;
+        this.db = null;
+        this.appId = typeof __app_id !== 'undefined' ? __app_id : 'tw-language-defense-v1';
+        this.user = null;
+
+        this.playerData = {
+          uid: '',
+          displayName: '',
+          totalScore: 0,
+          subStageBestScores: {},
+          clearedSubStages: [],
+          updatedAt: Date.now()
+        };
+
+        this.leaderboard = [];
+
+        this.currentSession = {
+          stageId: 1,
+          subStageId: '1-1',
+          questions: [],
+          qIndex: 0,
+          score: 0,
+          combo: 0,
+          maxCombo: 0,
+          correctCount: 0,
+          timeLimit: 15,
+          timeLeft: 15,
+          timerInterval: null,
+          isAnswered: false,
+          s3SelectedIndices: new Set()
+        };
+
+        this.char3D = new Checkpoint3DCharacter('three-container');
+      }
+
+      async init() {
+        lucide.createIcons();
+        this.loadLocalFallback();
+        await this.initFirebase();
+      }
+
+      loadLocalFallback() {
+        try {
+          const saved = localStorage.getItem('tw_lang_game_profile');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            this.playerData = { ...this.playerData, ...parsed };
+            const input = document.getElementById('nickname-input');
+            if (input && this.playerData.displayName) {
+              input.value = this.playerData.displayName;
+            }
+          }
+        } catch (e) {
+          console.warn('Local storage read warning:', e);
+        }
+      }
+
+      saveLocalFallback() {
+        try {
+          localStorage.setItem('tw_lang_game_profile', JSON.stringify(this.playerData));
+        } catch (e) {
+          console.warn('Local storage write warning:', e);
+        }
+      }
+
+      async initFirebase() {
+        try {
+          if (typeof __firebase_config === 'undefined') {
+            this.renderMiniLeaderboard();
+            return;
+          }
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const fbApp = initializeApp(firebaseConfig);
+          this.auth = getAuth(fbApp);
+          this.db = getFirestore(fbApp);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(this.auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(this.auth);
+          }
+
+          onAuthStateChanged(this.auth, async (user) => {
+            if (user) {
+              this.user = user;
+              this.playerData.uid = user.uid;
+              await this.syncUserFromFirestore(user);
+              this.subscribeLeaderboard();
+            }
+          });
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          this.renderMiniLeaderboard();
+        }
+      }
+
+      async syncUserFromFirestore(user) {
+        if (!this.db || !user) return;
+        try {
+          const userDocRef = doc(this.db, 'artifacts', this.appId, 'users', user.uid, 'profile', 'main');
+          const snap = await getDoc(userDocRef);
+          if (snap.exists()) {
+            const cloudData = snap.data();
+            const mergedScores = { ...this.playerData.subStageBestScores, ...(cloudData.subStageBestScores || {}) };
+            for (const k in mergedScores) {
+              mergedScores[k] = Math.max(
+                this.playerData.subStageBestScores[k] || 0,
+                (cloudData.subStageBestScores && cloudData.subStageBestScores[k]) || 0
+              );
+            }
+            const mergedCleared = Array.from(new Set([
+              ...(this.playerData.clearedSubStages || []),
+              ...(cloudData.clearedSubStages || [])
+            ]));
+
+            this.playerData = {
+              ...this.playerData,
+              ...cloudData,
+              displayName: cloudData.displayName || this.playerData.displayName || user.displayName || '',
+              subStageBestScores: mergedScores,
+              clearedSubStages: mergedCleared
+            };
+            this.recalculateTotalScore();
+            this.saveLocalFallback();
+
+            if (this.playerData.displayName) {
+              this.updateHeaderUserUI();
+              this.showView('lobby');
+              this.renderLobby();
+            }
+          } else if (this.playerData.displayName) {
+            await this.saveProgressToCloud();
+            this.updateHeaderUserUI();
+            this.showView('lobby');
+            this.renderLobby();
+          }
+        } catch (e) {
+          console.error('Sync user error:', e);
+        }
+      }
+
+      subscribeLeaderboard() {
+        if (!this.db || !this.user) return;
+        const lbCol = collection(this.db, 'artifacts', this.appId, 'public', 'data', 'leaderboard');
+        onSnapshot(
+          lbCol,
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach((docSnap) => {
+              list.push(docSnap.data());
+            });
+            list.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
+            this.leaderboard = list;
+            this.renderMiniLeaderboard();
+            this.renderFullLeaderboard();
+          },
+          (error) => {
+            console.error('Leaderboard listener error:', error);
+          }
+        );
+      }
+
+      async handleGoogleLogin() {
+        const inputEl = document.getElementById('nickname-input');
+        let name = inputEl.value.trim();
+
+        if (this.auth) {
+          try {
+            const provider = new GoogleAuthProvider();
+            const result = await signInWithPopup(this.auth, provider);
+            if (result && result.user) {
+              this.user = result.user;
+              this.playerData.uid = result.user.uid;
+              if (!name && result.user.displayName) {
+                name = result.user.displayName;
+              }
+            }
+          } catch (popupErr) {
+            console.info('Fallback to bound session account:', popupErr.code);
+          }
+        }
+
+        if (!name) {
+          this.showDialog('請輸入顯示名稱', '在進入挑戰前，請先輸入一個顯示於排行榜上的名稱喔！');
+          return;
+        }
+
+        this.playerData.displayName = name;
+        if (!this.playerData.uid) {
+          this.playerData.uid = this.user?.uid || ('player_' + Date.now());
+        }
+
+        this.saveLocalFallback();
+        await this.saveProgressToCloud();
+
+        this.updateHeaderUserUI();
+        this.showView('lobby');
+        this.renderLobby();
+      }
+
+      recalculateTotalScore() {
+        let sum = 0;
+        for (const key in this.playerData.subStageBestScores) {
+          sum += (this.playerData.subStageBestScores[key] || 0);
+        }
+        this.playerData.totalScore = sum;
+      }
+
+      async saveProgressToCloud() {
+        this.recalculateTotalScore();
+        this.playerData.updatedAt = Date.now();
+        this.saveLocalFallback();
+        this.updateHeaderUserUI();
+
+        if (!this.db || !this.user) return;
+        try {
+          const uid = this.user.uid;
+          const userDocRef = doc(this.db, 'artifacts', this.appId, 'users', uid, 'profile', 'main');
+          await setDoc(userDocRef, this.playerData, { merge: true });
+
+          const lbDocRef = doc(this.db, 'artifacts', this.appId, 'public', 'data', 'leaderboard', uid);
+          await setDoc(lbDocRef, {
+            uid: uid,
+            displayName: this.playerData.displayName,
+            totalScore: this.playerData.totalScore,
+            clearedCount: this.playerData.clearedSubStages.length,
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (e) {
+          console.error('Save progress error:', e);
+        }
+      }
+
+      updateHeaderUserUI() {
+        const badge = document.getElementById('user-badge');
+        const nameEl = document.getElementById('user-display-name');
+        const avatarEl = document.getElementById('user-avatar');
+        const scoreEl = document.getElementById('user-total-score');
+
+        if (this.playerData.displayName) {
+          badge.classList.remove('hidden');
+          badge.classList.add('flex');
+          nameEl.textContent = this.playerData.displayName;
+          avatarEl.textContent = this.playerData.displayName.charAt(0).toUpperCase();
+          scoreEl.textContent = `${this.playerData.totalScore} 分`;
+        }
+      }
+
+      // ==========================================
+      // 4. 畫面切換與關卡大廳渲染
+      // ==========================================
+      showView(viewName) {
+        ['login', 'lobby', 'game', 'summary'].forEach(v => {
+          document.getElementById(`view-${v}`).classList.add('hidden');
+        });
+        document.getElementById(`view-${viewName}`).classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      goHome() {
+        this.stopTimer();
+        if (!this.playerData.displayName) {
+          this.showView('login');
+        } else {
+          this.showView('lobby');
+          this.renderLobby();
+        }
+      }
+
+      isSubStageUnlocked(subStageId) {
+        const order = ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3', '3-1', '3-2', '3-3'];
+        const idx = order.indexOf(subStageId);
+        if (idx <= 0) return true;
+        const prevId = order[idx - 1];
+        return this.playerData.clearedSubStages.includes(prevId);
+      }
+
+      renderLobby() {
+        document.getElementById('lobby-player-name').textContent = this.playerData.displayName;
+        document.getElementById('lobby-total-score').textContent = this.playerData.totalScore;
+        document.getElementById('lobby-cleared-count').textContent = `${this.playerData.clearedSubStages.length} / 9`;
+
+        const container = document.getElementById('stages-container');
+        container.innerHTML = '';
+
+        GAME_DATA.stages.forEach((stage) => {
+          const stageUnlocked = this.isSubStageUnlocked(stage.subStages[0].id);
+
+          const card = document.createElement('div');
+          card.className = `bg-white rounded-3xl border ${stageUnlocked ? 'border-line' : 'border-line/60 opacity-80'} p-5 sm:p-6 flex flex-col justify-between shadow-2xs transition`;
+
+          let subHtml = '';
+          stage.subStages.forEach((sub) => {
+            const unlocked = this.isSubStageUnlocked(sub.id);
+            const cleared = this.playerData.clearedSubStages.includes(sub.id);
+            const best = this.playerData.subStageBestScores[sub.id] || 0;
+
+            subHtml += `
+              <button
+                ${unlocked ? `onclick="app.startSubStage(${stage.id}, '${sub.id}')"` : 'disabled'}
+                class="w-full p-3.5 rounded-2xl border text-left transition flex items-center justify-between gap-2 ${
+                  unlocked
+                    ? 'bg-paper/60 hover:bg-paper border-line hover:border-ink/40 cursor-pointer'
+                    : 'bg-paper/30 border-line/50 cursor-not-allowed text-muted'
+                }"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                    cleared ? 'bg-teal text-white' : unlocked ? 'bg-ink text-white' : 'bg-line text-muted'
+                  }">
+                    <i data-lucide="${cleared ? 'check' : unlocked ? 'play' : 'lock'}" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <div class="truncate">
+                    <div class="text-xs sm:text-sm font-bold truncate ${unlocked ? 'text-ink' : 'text-muted'}">${sub.name}</div>
+                    <div class="text-[11px] text-muted">
+                      ${sub.questions.length} 題｜過關門檻 ${stage.passThreshold} 題
+                    </div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  ${best > 0 ? `<span class="text-xs font-black text-teal">${best} 分</span>` : `<span class="text-[11px] text-muted">${unlocked ? '未挑戰' : '未解鎖'}</span>`}
+                </div>
+              </button>
+            `;
+          });
+
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="px-2.5 py-1 rounded-lg bg-ink/5 text-ink text-xs font-bold">
+                  限時 ${stage.timeLimit} 秒 / 題
+                </span>
+                ${!stageUnlocked ? `<span class="text-[11px] font-bold text-muted flex items-center gap-1"><i data-lucide="lock" class="w-3 h-3"></i> 需先通過前一大關</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2.5 mb-2">
+                <div class="w-10 h-10 rounded-2xl bg-accent/10 text-accent flex items-center justify-center shrink-0">
+                  <i data-lucide="${stage.icon}" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-black text-lg text-ink leading-tight">${stage.title}</h3>
+                  <p class="text-xs text-muted">${stage.subtitle}</p>
+                </div>
+              </div>
+              <p class="text-xs text-muted leading-relaxed mb-4">
+                ${stage.description}
+              </p>
+            </div>
+            <div class="space-y-2.5 pt-3 border-t border-line">
+              ${subHtml}
+            </div>
+          `;
+          container.appendChild(card);
+        });
+
+        lucide.createIcons();
+      }
+
+      // ==========================================
+      // 5. 遊戲核心流程與計時計分引擎
+      // ==========================================
+      startSubStage(stageId, subStageId) {
+        const stage = GAME_DATA.stages.find(s => s.id === stageId);
+        const subStage = stage.subStages.find(sub => sub.id === subStageId);
+        if (!stage || !subStage) return;
+
+        this.currentSession = {
+          stageId: stage.id,
+          subStageId: subStage.id,
+          stageTitle: stage.title,
+          subStageName: subStage.name,
+          passThreshold: stage.passThreshold,
+          questions: [...subStage.questions],
+          qIndex: 0,
+          score: 0,
+          combo: 0,
+          maxCombo: 0,
+          correctCount: 0,
+          timeLimit: stage.timeLimit,
+          timeLeft: stage.timeLimit,
+          timerInterval: null,
+          isAnswered: false,
+          s3SelectedIndices: new Set()
+        };
+
+        this.showView('game');
+
+        if (stageId === 2) {
+          setTimeout(() => {
+            this.char3D.init();
+            this.char3D.onResize();
+          }, 50);
+        }
+
+        this.renderCurrentQuestion();
+      }
+
+      renderCurrentQuestion() {
+        const s = this.currentSession;
+        const q = s.questions[s.qIndex];
+        s.isAnswered = false;
+        s.timeLeft = s.timeLimit;
+        s.s3SelectedIndices.clear();
+
+        document.getElementById('game-stage-label').textContent = `${s.subStageName} (${s.qIndex + 1}/${s.questions.length})`;
+        document.getElementById('game-score').textContent = s.score;
+        this.updateComboBadge();
+
+        document.getElementById('feedback-panel').classList.add('hidden');
+
+        document.getElementById('stage1-ui').classList.add('hidden');
+        document.getElementById('stage2-ui').classList.add('hidden');
+        document.getElementById('stage3-ui').classList.add('hidden');
+
+        if (s.stageId === 1) {
+          this.renderStage1Question(q);
+        } else if (s.stageId === 2) {
+          this.renderStage2Question(q);
+        } else if (s.stageId === 3) {
+          this.renderStage3Question(q);
+        }
+
+        lucide.createIcons();
+        this.startTimer();
+      }
+
+      updateComboBadge() {
+        const badge = document.getElementById('game-combo-badge');
+        const text = document.getElementById('game-combo-text');
+        const combo = this.currentSession.combo;
+
+        if (combo > 0) {
+          const bonusPct = combo * 15;
+          badge.classList.remove('hidden');
+          badge.classList.add('flex');
+          badge.classList.remove('combo-pop');
+          void badge.offsetWidth;
+          badge.classList.add('combo-pop');
+          text.textContent = `連擊 x${combo} (+${bonusPct}%)`;
+        } else {
+          badge.classList.add('hidden');
+          badge.classList.remove('flex');
+        }
+      }
+
+      startTimer() {
+        this.stopTimer();
+        const s = this.currentSession;
+        const barEl = document.getElementById('game-timer-bar');
+        const textEl = document.getElementById('game-timer-text');
+
+        barEl.style.width = '100%';
+        barEl.className = 'h-full bg-teal transition-all duration-100 ease-linear';
+        textEl.textContent = `${s.timeLeft.toFixed(1)}s`;
+
+        const startTime = performance.now();
+        const totalMs = s.timeLimit * 1000;
+
+        s.timerInterval = setInterval(() => {
+          const elapsed = performance.now() - startTime;
+          const remainingMs = Math.max(0, totalMs - elapsed);
+          s.timeLeft = remainingMs / 1000;
+
+          const pct = (remainingMs / totalMs) * 100;
+          barEl.style.width = `${pct}%`;
+          textEl.textContent = `${s.timeLeft.toFixed(1)}s`;
+
+          if (pct <= 30) {
+            barEl.classList.remove('bg-teal');
+            barEl.classList.add('bg-accent');
+          }
+
+          if (remainingMs <= 0) {
+            this.stopTimer();
+            this.handleTimeout();
+          }
+        }, 50);
+      }
+
+      stopTimer() {
+        if (this.currentSession.timerInterval) {
+          clearInterval(this.currentSession.timerInterval);
+          this.currentSession.timerInterval = null;
+        }
+      }
+
+      calculateEarnedPoints() {
+        const base = 100;
+        const multiplier = 1 + (this.currentSession.combo * 0.15);
+        return Math.round(base * multiplier);
+      }
+
+      // --- 第一大關：台味夜市渲染與作答 ---
+      renderStage1Question(q) {
+        const ui = document.getElementById('stage1-ui');
+        ui.classList.remove('hidden');
+        document.getElementById('s1-qtype-badge').textContent = q.badge;
+        document.getElementById('s1-question-text').textContent = q.prompt;
+
+        const grid = document.getElementById('s1-options-grid');
+        grid.innerHTML = '';
+
+        q.options.forEach((opt, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 's1-opt-btn p-4 rounded-2xl border-2 border-line bg-paper/40 hover:bg-paper hover:border-ink/40 text-left font-bold text-sm sm:text-base text-ink transition flex items-center gap-3 cursor-pointer';
+          const letters = ['A', 'B', 'C', 'D'];
+          btn.innerHTML = `
+            <span class="w-7 h-7 rounded-lg bg-white border border-line text-xs font-black flex items-center justify-center shrink-0">${letters[idx]}</span>
+            <span>${opt}</span>
+          `;
+          btn.onclick = () => this.submitStage1(idx);
+          grid.appendChild(btn);
+        });
+      }
+
+      submitStage1(selectedIdx) {
+        if (this.currentSession.isAnswered) return;
+        this.currentSession.isAnswered = true;
+        this.stopTimer();
+
+        const q = this.currentSession.questions[this.currentSession.qIndex];
+        const isCorrect = selectedIdx === q.answer;
+
+        document.querySelectorAll('.s1-opt-btn').forEach((btn) => {
+          btn.disabled = true;
+          btn.classList.remove('hover:bg-paper', 'hover:border-ink/40');
+        });
+
+        this.finalizeQuestionResult(
+          isCorrect,
+          false,
+          `正確答案：${q.options[q.answer]}`,
+          q.explanation
+        );
+      }
+
+      // --- 第二大關：支語警察 3D 渲染與作答 ---
+      renderStage2Question(q) {
+        const ui = document.getElementById('stage2-ui');
+        ui.classList.remove('hidden');
+
+        const cleanDialogue = q.dialogue.replace(/【|】/g, '');
+        document.getElementById('s2-dialogue-text').textContent = cleanDialogue;
+
+        const actionBtns = document.getElementById('s2-action-buttons');
+        actionBtns.classList.remove('opacity-50', 'pointer-events-none');
+
+        this.char3D.setState('talk');
+      }
+
+      submitStage2(playerSaysHasZhiyu) {
+        if (this.currentSession.isAnswered) return;
+        this.currentSession.isAnswered = true;
+        this.stopTimer();
+
+        const q = this.currentSession.questions[this.currentSession.qIndex];
+        const isCorrect = playerSaysHasZhiyu === q.hasZhiyu;
+
+        const actionBtns = document.getElementById('s2-action-buttons');
+        actionBtns.classList.add('opacity-50', 'pointer-events-none');
+
+        this.char3D.setState(isCorrect ? 'happy' : 'shock');
+
+        const ansSummary = q.hasZhiyu
+          ? `應【不放行】！抓到支語：「${q.zhiyuWord}」 → 台灣用語：「${q.twWord}」`
+          : `應【放行】！本句為純道地台灣用語`;
+
+        this.finalizeQuestionResult(isCorrect, false, ansSummary, q.explanation);
+      }
+
+      // --- 第三大關：國文老師紅筆圈選渲染與作答 ---
+      renderStage3Question(q) {
+        const ui = document.getElementById('stage3-ui');
+        ui.classList.remove('hidden');
+
+        const container = document.getElementById('s3-passage-container');
+        container.innerHTML = '';
+
+        q.tokens.forEach((word, idx) => {
+          const span = document.createElement('span');
+          span.textContent = word;
+          span.className = 'word-token';
+          span.dataset.idx = idx;
+
+          if (/^[，。！？、；：「」]$/.test(word)) {
+            span.style.cursor = 'default';
+            span.classList.remove('word-token');
+          } else {
+            span.onclick = () => this.toggleStage3Word(idx, span);
+          }
+          container.appendChild(span);
+        });
+
+        document.getElementById('s3-clear-btn').disabled = false;
+        document.getElementById('s3-submit-btn').disabled = false;
+        this.updateStage3Counter();
+      }
+
+      toggleStage3Word(idx, el) {
+        if (this.currentSession.isAnswered) return;
+        const set = this.currentSession.s3SelectedIndices;
+        if (set.has(idx)) {
+          set.delete(idx);
+          el.classList.remove('circled');
+        } else {
+          set.add(idx);
+          el.classList.add('circled');
+        }
+        this.updateStage3Counter();
+      }
+
+      clearStage3Selection() {
+        if (this.currentSession.isAnswered) return;
+        this.currentSession.s3SelectedIndices.clear();
+        document.querySelectorAll('#s3-passage-container .word-token').forEach(el => {
+          el.classList.remove('circled');
+        });
+        this.updateStage3Counter();
+      }
+
+      updateStage3Counter() {
+        const count = this.currentSession.s3SelectedIndices.size;
+        document.getElementById('s3-selected-count').textContent = `已圈選：${count} 個詞彙`;
+        document.getElementById('s3-submit-label').textContent =
+          count === 0 ? '批改完成（無支語）' : `批改完成（圈出 ${count} 個）`;
+      }
+
+      submitStage3() {
+        if (this.currentSession.isAnswered) return;
+        this.currentSession.isAnswered = true;
+        this.stopTimer();
+
+        const q = this.currentSession.questions[this.currentSession.qIndex];
+        const selected = this.currentSession.s3SelectedIndices;
+        const targetSet = new Set(q.targets);
+
+        let isCorrect = selected.size === targetSet.size;
+        if (isCorrect) {
+          for (const t of targetSet) {
+            if (!selected.has(t)) {
+              isCorrect = false;
+              break;
+            }
+          }
+        }
+
+        this.lockStage3Answer();
+
+        const targetWords = q.targets.map(i => `「${q.tokens[i]}」`).join('、');
+        const ansSummary = q.targets.length === 0
+          ? '批改正解：本段文章完全沒有支語（0 個）'
+          : `批改正解：應圈出 ${targetWords}`;
+
+        this.finalizeQuestionResult(isCorrect, false, ansSummary, q.explanation);
+      }
+
+      lockStage3Answer() {
+        document.getElementById('s3-clear-btn').disabled = true;
+        document.getElementById('s3-submit-btn').disabled = true;
+        document.getElementById('s3-selected-count').textContent = '作答完成';
+        document.getElementById('s3-submit-label').textContent = '已提交';
+        document.querySelectorAll('#s3-passage-container .word-token').forEach(span => {
+          span.classList.remove('circled', 'result-correct', 'result-missed', 'result-wrong');
+        });
+      }
+
+      handleTimeout() {
+        if (this.currentSession.isAnswered) return;
+        this.currentSession.isAnswered = true;
+
+        const s = this.currentSession;
+        const q = s.questions[s.qIndex];
+
+        let ansSummary = '';
+        if (s.stageId === 1) {
+          const btns = document.querySelectorAll('.s1-opt-btn');
+          btns.forEach((btn) => {
+            btn.disabled = true;
+            btn.classList.remove('hover:bg-paper', 'hover:border-ink/40');
+          });
+          ansSummary = `時間到！正確答案：${q.options[q.answer]}`;
+        } else if (s.stageId === 2) {
+          document.getElementById('s2-action-buttons').classList.add('opacity-50', 'pointer-events-none');
+          this.char3D.setState('shock');
+          ansSummary = q.hasZhiyu
+            ? `時間到！應【不放行】（支語：${q.zhiyuWord} → ${q.twWord}）`
+            : `時間到！本句無支語，應【放行】`;
+        } else if (s.stageId === 3) {
+          this.lockStage3Answer();
+          const targetWords = q.targets.map(i => `「${q.tokens[i]}」`).join('、');
+          ansSummary = q.targets.length === 0 ? '時間到！本題無支語' : `時間到！應圈出：${targetWords}`;
+        }
+
+        this.finalizeQuestionResult(false, true, ansSummary, q.explanation);
+      }
+
+      finalizeQuestionResult(isCorrect, isTimeout, answerSummary, explanation) {
+        const s = this.currentSession;
+        let earned = 0;
+
+        if (isCorrect) {
+          earned = this.calculateEarnedPoints();
+          s.score += earned;
+          s.combo += 1;
+          s.correctCount += 1;
+          if (s.combo > s.maxCombo) s.maxCombo = s.combo;
+        } else {
+          s.combo = 0;
+        }
+
+        document.getElementById('game-score').textContent = s.score;
+        this.updateComboBadge();
+
+        const panel = document.getElementById('feedback-panel');
+        const banner = document.getElementById('feedback-banner');
+        const iconEl = document.getElementById('feedback-icon');
+        const titleEl = document.getElementById('feedback-title');
+        const ptsEl = document.getElementById('feedback-points');
+        const ansEl = document.getElementById('feedback-answer-summary');
+        const expEl = document.getElementById('feedback-explanation');
+        const nextBtn = document.getElementById('btn-next-question');
+
+        panel.classList.remove('hidden');
+
+        if (isCorrect) {
+          banner.className = 'rounded-2xl p-4 mb-4 flex items-start gap-3 bg-teal/10 text-teal border border-teal/20';
+          iconEl.innerHTML = '<i data-lucide="check-circle-2" class="w-6 h-6 text-teal"></i>';
+          titleEl.textContent = s.combo > 1 ? `答對了！連擊加成發動！` : '答對了！語感敏銳！';
+          ptsEl.textContent = `+${earned} 分`;
+        } else if (isTimeout) {
+          banner.className = 'rounded-2xl p-4 mb-4 flex items-start gap-3 bg-amber/15 text-amber border border-amber/30';
+          iconEl.innerHTML = '<i data-lucide="clock" class="w-6 h-6 text-amber"></i>';
+          titleEl.textContent = '作答超時（0 分）';
+          ptsEl.textContent = '+0 分';
+        } else {
+          banner.className = 'rounded-2xl p-4 mb-4 flex items-start gap-3 bg-accent/10 text-accent border border-accent/20';
+          iconEl.innerHTML = '<i data-lucide="x-circle" class="w-6 h-6 text-accent"></i>';
+          titleEl.textContent = '答錯了！差一點點';
+          ptsEl.textContent = '+0 分';
+        }
+
+        ansEl.textContent = '';
+        ansEl.classList.add('hidden');
+        expEl.innerText = `${answerSummary}\n\n${explanation}`;
+
+        const isLast = s.qIndex >= s.questions.length - 1;
+        nextBtn.querySelector('span').textContent = isLast ? '查看本關結算' : '下一題';
+
+        lucide.createIcons();
+      }
+
+      nextQuestion() {
+        const s = this.currentSession;
+        if (s.qIndex < s.questions.length - 1) {
+          s.qIndex += 1;
+          this.renderCurrentQuestion();
+        } else {
+          this.finishSubStage();
+        }
+      }
+
+      // ==========================================
+      // 6. 小關結算與進度解鎖儲存
+      // ==========================================
+      async finishSubStage() {
+        this.stopTimer();
+        const s = this.currentSession;
+        const passed = s.correctCount >= s.passThreshold;
+
+        const prevBest = this.playerData.subStageBestScores[s.subStageId] || 0;
+        if (s.score > prevBest) {
+          this.playerData.subStageBestScores[s.subStageId] = s.score;
+        }
+
+        let newlyCleared = false;
+        if (passed && !this.playerData.clearedSubStages.includes(s.subStageId)) {
+          this.playerData.clearedSubStages.push(s.subStageId);
+          newlyCleared = true;
+        }
+
+        await this.saveProgressToCloud();
+
+        this.showView('summary');
+        const badgeIcon = document.getElementById('summary-badge-icon');
+        const titleEl = document.getElementById('summary-title');
+        const subEl = document.getElementById('summary-subtitle');
+        const unlockNotice = document.getElementById('summary-unlock-notice');
+        const nextBtn = document.getElementById('summary-next-btn');
+
+        document.getElementById('summary-score').textContent = s.score;
+        document.getElementById('summary-correct').textContent = `${s.correctCount}/${s.questions.length}`;
+        document.getElementById('summary-max-combo').textContent = s.maxCombo;
+
+        if (passed) {
+          badgeIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 bg-teal/15 text-teal';
+          badgeIcon.innerHTML = '<i data-lucide="award" class="w-9 h-9"></i>';
+          titleEl.textContent = '挑戰成功！順利通關';
+          subEl.textContent = `${s.stageTitle}・${s.subStageName}`;
+          unlockNotice.classList.toggle('hidden', !newlyCleared);
+
+          const nextInfo = this.getNextSubStageInfo(s.subStageId);
+          if (nextInfo) {
+            nextBtn.classList.remove('hidden');
+            nextBtn.textContent = `挑戰下一關：${nextInfo.name}`;
+          } else {
+            nextBtn.classList.add('hidden');
+          }
+        } else {
+          badgeIcon.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 bg-accent/15 text-accent';
+          badgeIcon.innerHTML = '<i data-lucide="rotate-ccw" class="w-9 h-9"></i>';
+          titleEl.textContent = '差一點就過關了！';
+          subEl.textContent = `需答對 ${s.passThreshold} 題才可解鎖下一關（本次答對 ${s.correctCount} 題）`;
+          unlockNotice.classList.add('hidden');
+          nextBtn.classList.remove('hidden');
+          nextBtn.textContent = '重新挑戰本關';
+        }
+
+        lucide.createIcons();
+      }
+
+      getNextSubStageInfo(currentSubId) {
+        const flat = [];
+        GAME_DATA.stages.forEach(st => {
+          st.subStages.forEach(sub => {
+            flat.push({ stageId: st.id, subStageId: sub.id, name: sub.name });
+          });
+        });
+        const idx = flat.findIndex(item => item.subStageId === currentSubId);
+        if (idx >= 0 && idx < flat.length - 1) {
+          return flat[idx + 1];
+        }
+        return null;
+      }
+
+      playNextSubStage() {
+        const s = this.currentSession;
+        const passed = s.correctCount >= s.passThreshold;
+        if (!passed) {
+          this.startSubStage(s.stageId, s.subStageId);
+          return;
+        }
+        const next = this.getNextSubStageInfo(s.subStageId);
+        if (next) {
+          this.startSubStage(next.stageId, next.subStageId);
+        } else {
+          this.goHome();
+        }
+      }
+
+      confirmQuitGame() {
+        this.showDialog(
+          '確定要離開目前關卡嗎？',
+          '現在離開將不會保存本回合尚未結算的分數喔！',
+          () => this.goHome()
+        );
+      }
+
+      // ==========================================
+      // 7. 排行榜與自訂彈窗輔助方法
+      // ==========================================
+      renderMiniLeaderboard() {
+        const el = document.getElementById('mini-leaderboard');
+        if (!el) return;
+
+        if (this.leaderboard.length === 0) {
+          el.innerHTML = `<div class="text-center py-3 text-xs text-muted">目前尚無紀錄，成為第一位挑戰者吧！</div>`;
+          return;
+        }
+
+        el.innerHTML = this.leaderboard.slice(0, 5).map((item, i) => {
+          const rankColors = ['bg-amber text-white', 'bg-slate-400 text-white', 'bg-amber-700/80 text-white'];
+          const badgeClass = rankColors[i] || 'bg-paper text-muted border border-line';
+          return `
+            <div class="flex items-center justify-between py-1.5 px-2.5 rounded-xl bg-paper/60">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-5 h-5 rounded-md text-[11px] font-black flex items-center justify-center shrink-0 ${badgeClass}">${i + 1}</span>
+                <span class="font-bold text-xs text-ink truncate">${this.escapeHtml(item.displayName || '匿名玩家')}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-[11px] text-muted">${item.clearedCount || 0}/9 關</span>
+                <span class="font-black text-xs text-teal">${item.totalScore || 0} 分</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderFullLeaderboard() {
+        const el = document.getElementById('full-leaderboard-list');
+        if (!el) return;
+
+        if (this.leaderboard.length === 0) {
+          el.innerHTML = `<div class="text-center py-8 text-sm text-muted">尚無排行榜資料，快去通關累積分數吧！</div>`;
+          return;
+        }
+
+        el.innerHTML = this.leaderboard.map((item, i) => {
+          const isMe = item.uid === this.playerData.uid;
+          return `
+            <div class="flex items-center justify-between p-3 rounded-2xl border ${isMe ? 'border-teal bg-teal/5' : 'border-line bg-paper/40'}">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center shrink-0 ${
+                  i === 0 ? 'bg-amber text-white' : i === 1 ? 'bg-slate-400 text-white' : i === 2 ? 'bg-amber-800/80 text-white' : 'bg-white border border-line text-muted'
+                }">${i + 1}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate flex items-center gap-1.5">
+                    <span>${this.escapeHtml(item.displayName || '匿名玩家')}</span>
+                    ${isMe ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-teal text-white">你</span>' : ''}
+                  </div>
+                  <div class="text-[11px] text-muted">通關進度：${item.clearedCount || 0} / 9 小關</div>
+                </div>
+              </div>
+              <div class="font-black text-base text-teal shrink-0">${item.totalScore || 0} 分</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      openLeaderboardModal() {
+        this.renderFullLeaderboard();
+        document.getElementById('modal-leaderboard').classList.remove('hidden');
+      }
+
+      closeLeaderboardModal() {
+        document.getElementById('modal-leaderboard').classList.add('hidden');
+      }
+
+      promptEditName() {
+        const modal = document.getElementById('modal-dialog');
+        const title = document.getElementById('dialog-title');
+        const msg = document.getElementById('dialog-message');
+        const inputWrap = document.getElementById('dialog-input-wrap');
+        const input = document.getElementById('dialog-input');
+        const cancelBtn = document.getElementById('dialog-cancel');
+        const confirmBtn = document.getElementById('dialog-confirm');
+
+        title.textContent = '修改排行榜顯示名稱';
+        msg.textContent = '請輸入新的顯示暱稱（最多 16 字）：';
+        inputWrap.classList.remove('hidden');
+        input.value = this.playerData.displayName;
+        cancelBtn.classList.remove('hidden');
+        modal.classList.remove('hidden');
+
+        const cleanup = () => {
+          modal.classList.add('hidden');
+          inputWrap.classList.add('hidden');
+        };
+
+        cancelBtn.onclick = cleanup;
+        confirmBtn.onclick = async () => {
+          const newName = input.value.trim();
+          if (newName) {
+            this.playerData.displayName = newName;
+            await this.saveProgressToCloud();
+            this.renderLobby();
+          }
+          cleanup();
+        };
+      }
+
+      showDialog(titleText, messageText, onConfirm = null) {
+        const modal = document.getElementById('modal-dialog');
+        const title = document.getElementById('dialog-title');
+        const msg = document.getElementById('dialog-message');
+        const inputWrap = document.getElementById('dialog-input-wrap');
+        const cancelBtn = document.getElementById('dialog-cancel');
+        const confirmBtn = document.getElementById('dialog-confirm');
+
+        title.textContent = titleText;
+        msg.textContent = messageText;
+        inputWrap.classList.add('hidden');
+        modal.classList.remove('hidden');
+
+        if (onConfirm) {
+          cancelBtn.classList.remove('hidden');
+        } else {
+          cancelBtn.classList.add('hidden');
+        }
+
+        const cleanup = () => modal.classList.add('hidden');
+        cancelBtn.onclick = cleanup;
+        confirmBtn.onclick = () => {
+          cleanup();
+          if (onConfirm) onConfirm();
+        };
+      }
+
+      escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+    }
+
+    window.app = new TaiwanLanguageGameApp();
+    window.addEventListener('DOMContentLoaded', () => {
+      window.app.init();
+    });
+  </script>
+</body>
+</html>
+```[cite: 1]
